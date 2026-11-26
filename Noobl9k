@@ -1,0 +1,76 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local autoAimEnabled = true
+local autoShootEnabled = true
+
+local function getCharacterParts()
+	local char = player.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	return char, humanoid, root
+end
+
+local function findNearestTarget(originPos, maxRange)
+	local closestTarget = nil
+	local shortestDist = maxRange or 150
+
+	for _, otherPlayer in ipairs(Players:GetPlayers()) do
+		if otherPlayer ~= player and otherPlayer.Character then
+			local targetHead = otherPlayer.Character:FindFirstChild("Head")
+			local targetHum = otherPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if targetHead and targetHum and targetHum.Health > 0 then
+				local dist = (targetHead.Position - originPos).Magnitude
+				if dist < shortestDist then
+					shortestDist = dist
+					closestTarget = targetHead
+				end
+			end
+		end
+	end
+
+	return closestTarget
+end
+
+local function shootAt(targetPart)
+	local char = player.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	if not tool then return end
+
+	-- Gọi sự kiện bắn của vũ khí (tùy chỉnh theo RemoteEvent/Tool của game)
+	local fireEvent = tool:FindFirstChildWhichIsA("RemoteEvent", true)
+	if fireEvent then
+		fireEvent:FireServer(targetPart.Position)
+	elseif tool.Activate then
+		tool:Activate()
+	end
+end
+
+-- Chạy song song nhưng không khóa WalkSpeed, JumpPower hay điều khiển của người chơi
+RunService.Heartbeat:Connect(function()
+	local char, humanoid, root = getCharacterParts()
+	if not char or not humanoid or not root or humanoid.Health <= 0 then return end
+
+	-- Đảm bảo trạng thái đi và nhảy không bị đặt về 0 bởi script
+	if humanoid.WalkSpeed <= 0 then
+		humanoid.WalkSpeed = 16
+	end
+
+	if autoAimEnabled or autoShootEnabled then
+		local target = findNearestTarget(root.Position, 150)
+		if target then
+			if autoAimEnabled then
+				-- Xoay phần thân trên/hướng nhìn ngang theo mục tiêu mà vẫn giữ nguyên chuyển động WASD và Space
+				local flatLook = Vector3.new(target.Position.X, root.Position.Y, target.Position.Z)
+				root.CFrame = root.CFrame:Lerp(CFrame.lookAt(root.Position, flatLook), 0.25)
+			end
+
+			if autoShootEnabled then
+				shootAt(target)
+			end
+		end
+	end
+end)
